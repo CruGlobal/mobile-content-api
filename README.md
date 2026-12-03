@@ -4,7 +4,7 @@ Staging push status: [![staging push status](https://github.com/CruGlobal/mobile
 
 Master push status: [![master push status](https://github.com/CruGlobal/mobile-content-api/actions/workflows/ruby.yml/badge.svg?event=push&branch=master)](https://github.com/CruGlobal/mobile-content-api/actions/workflows/ruby.yml)
 
-* Ruby version: 3.3.13 (see `.ruby-version`)
+* Ruby version: 3.3.14 (see `.ruby-version`)
 * Bundler version: 2.7.2
 * Rails version: 8.0.5
 * `Draft` --> `Translation.is_published == false`
@@ -18,7 +18,7 @@ Master push status: [![master push status](https://github.com/CruGlobal/mobile-c
     * ADOBE_ANALYTICS_JWT_TOKEN
     * ADOBE_ANALYTICS_CLIENT_SECRET
     * ADOBE_ANALYTICS_EXCHANGE_JWT_URL
-    * ADMIN_APP_BASE_URL (origin of the admin dashboard, used to build invitation links; defaults to http://localhost:5173)
+    * ADMIN_DASHBOARD_BASE_URL (origin of the admin dashboard, used to build invitation links; e.g. http://localhost:5173 locally)
 * You will also need to set AWS credentials.
 
 
