@@ -141,11 +141,12 @@ in `cru-deploy`.
   [Migration discipline](https://github.com/CruGlobal/cru-deploy/blob/main/docs/pipeline-v2.md#migration-discipline-expand-now-contract-later).
   In short, add columns and tables in one release, and remove or rename
   things in a later release, after no running code uses them.
-- **No tool checks migrations here yet.** The app does not have the
-  `strong_migrations` gem, so nothing stops a migration that takes a long lock
-  on a busy table. Make each one safe yourself: add indexes with
-  `algorithm: :concurrently` and `disable_ddl_transaction!`, add columns
-  nullable or with a default, and backfill in a separate migration.
+- **`strong_migrations` checks every migration** after `20260921120000` and
+  stops unsafe ones (a long lock on a busy table, a column type change, a
+  non-concurrent index) with an explanation of the safe way. Set up in
+  `config/initializers/strong_migrations.rb`: 10 second lock timeout, 1 hour
+  statement timeout, invalid indexes dropped and rebuilt on retry. Use
+  `safety_assured { }` only when you have checked the operation is safe.
 - Tests and CI load `db/schema.rb`, so CI never runs your migration. Run
   `bin/rails db:migrate` locally to see it work.
 - In production, `/monitors/lb` (the load balancer health check) runs

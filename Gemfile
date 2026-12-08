@@ -105,6 +105,7 @@ gem "rubyzip", ">= 3.0"
 gem "sidekiq", "~> 8.0"
 gem "sidekiq-failures"
 gem "sidekiq-unique-jobs"
+gem "strong_migrations"
 gem "validates_email_format_of"
 
 group :development, :test do
