@@ -109,3 +109,7 @@ EXPOSE 80
 
 # Command to start rails behind Thruster
 CMD ["./bin/thrust", "bundle", "exec", "puma", "-C", "config/puma.rb"]
+
+# Keep these last: VERSION changes on every build, so any layer after them rebuilds every time.
+ARG VERSION="dev"
+ENV DD_VERSION=${VERSION}

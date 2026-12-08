@@ -20,6 +20,8 @@ updates:
   # exempt from the limit and still open at every semver level. Tool
   # currency (brakeman, bundler-audit) is watched by the nightly digest.
   open-pull-requests-limit: 0
+  commit-message:
+    prefix: fix(deps)
   registries: [contribsys]
   insecure-external-code-execution: allow
   groups:
@@ -48,6 +50,8 @@ updates:
   schedule:
     interval: daily
   open-pull-requests-limit: 10
+  commit-message:
+    prefix: ci(deps)
   groups:
     actions-patch:
       patterns:
@@ -61,7 +65,7 @@ updates:
       - minor
   ignore:
   # BLANKET ignore — every update type, not just majors. The CruGlobal/.github
-  # reusable workflows are consumed at the floating @v1 tag, which the org
+  # reusable workflows are consumed at the floating @v2 tag, which the org
   # moves by hand as a coordinated rollout; Dependabot proposals against a
   # human-managed tag are noise in every direction.
   - dependency-name: "CruGlobal/.github*"
