@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 StrongMigrations.start_after = 20260921120000
 
 # Keep at the lowest Postgres major the migrations run on. Stage and prod RDS are both Postgres 17.

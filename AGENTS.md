@@ -183,14 +183,14 @@ in `cru-deploy`.
 ### Core domain models
 
 - **Resources**: main content entities (tracts, lessons, training materials).
-- **Translations**: localized versions of resources, with OneSky integration.
+- **Translations**: localized versions of resources, managed in Crowdin.
 - **Pages / Custom Pages**: individual content pages within resources.
 - **Users**: authentication and user management with multiple OAuth providers.
 - **Tool Groups**: categorization and filtering for resources.
 
 ### Key integrations
 
-- **OneSky**: translation management (`app/lib/one_sky.rb`).
+- **Crowdin**: translation management (`app/services/crowdin_service.rb`).
 - **Adobe Campaign**: marketing automation (`app/services/adobe_campaign.rb`).
 - **AWS S3**: file storage through Active Storage.
 - **Sidekiq Pro**: background jobs, with Redis as its backend
@@ -243,7 +243,7 @@ xmllint --schema public/xmlns/manifest.xsd --noout schema_tests/manifest/valid/t
 
 ### File organization
 
-- `app/lib/`: custom business logic (OneSky, XML utilities, analytics).
+- `app/lib/`: custom business logic (XML utilities, analytics).
 - `app/services/`: service objects for external integrations.
 - `app/validators/`: custom validation logic.
 - `spec/acceptance/`: API integration tests.
@@ -255,7 +255,7 @@ xmllint --schema public/xmlns/manifest.xsd --noout schema_tests/manifest/valid/t
 Key environment variables:
 
 - AWS credentials and `MOBILE_CONTENT_API_BUCKET`.
-- OneSky API credentials (`ONESKY_API_KEY`, `ONESKY_API_SECRET`).
+- Crowdin API token (`CROWDIN_API_TOKEN`).
 - Adobe Analytics configuration.
 - `BUNDLE_GEMS__CONTRIBSYS__COM` for Sidekiq Pro access.
 
