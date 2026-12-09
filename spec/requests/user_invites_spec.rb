@@ -25,7 +25,7 @@ describe "UserInvites management", type: :request do
       "given-name" => "Jane",
       "family-name" => "Smith",
       "admin" => false,
-      "email-is-alias" => true,
+      "uses-alias" => true,
       "grants" => {"MX" => ["*"]}
     }
   end
@@ -89,7 +89,7 @@ describe "UserInvites management", type: :request do
       expect(attrs["given-name"]).to eq("Jane")
       expect(attrs["family-name"]).to eq("Smith")
       expect(attrs["admin"]).to be false
-      expect(attrs["email-is-alias"]).to be true
+      expect(attrs["uses-alias"]).to be true
       expect(attrs["grants"]).to eq({"mx" => ["*"]})
       expect(attrs["status"]).to eq("pending")
       expect(attrs["invited-by-id"]).to eq(admin.id.to_s)
@@ -164,6 +164,22 @@ describe "UserInvites management", type: :request do
 
       expect(response).to have_http_status(:unprocessable_content)
       expect(JSON.parse(response.body)["errors"].first["source"]["pointer"]).to eq("/data/attributes/email")
+    end
+
+    it "ignores the retired email-is-alias spelling" do
+      post "/users/invites", params: body(valid_attributes.except("uses-alias").merge("email-is-alias" => true)), headers: headers_for(admin)
+
+      expect(response).to have_http_status(:created)
+      attrs = JSON.parse(response.body)["data"]["attributes"]
+      expect(attrs["uses-alias"]).to be false
+      expect(attrs).not_to have_key("email-is-alias")
+    end
+
+    it "rejects an alias invite without a name" do
+      post "/users/invites", params: body(valid_attributes.except("given-name", "family-name")), headers: headers_for(admin)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(UserInvite.count).to eq(0)
     end
 
     it "answers 409 with the existing id when a pending invite already exists" do

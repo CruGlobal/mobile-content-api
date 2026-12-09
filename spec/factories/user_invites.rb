@@ -19,6 +19,12 @@ FactoryBot.define do
       accepted_by factory: :user
     end
 
+    trait :alias do
+      uses_alias { true }
+      first_name { "Alex" }
+      last_name { "Rivers" }
+    end
+
     trait :superadmin do
       admin { true }
       grants { {} }

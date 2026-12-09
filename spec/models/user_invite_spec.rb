@@ -97,6 +97,42 @@ describe UserInvite do
       expect(invite.reload).to be_accepted
     end
 
+    it "requires a first and last name on an alias invite" do
+      invite = FactoryBot.build(:user_invite, :alias, first_name: "", last_name: nil)
+
+      expect(invite).not_to be_valid
+      expect(invite.errors.attribute_names).to contain_exactly(:first_name, :last_name)
+    end
+
+    it "does not require a name on any other invite" do
+      expect(FactoryBot.build(:user_invite, first_name: nil, last_name: nil)).to be_valid
+    end
+
+    it "rejects turning a nameless invite into an alias one" do
+      invite = FactoryBot.create(:user_invite, first_name: nil, last_name: nil)
+
+      invite.uses_alias = true
+
+      expect(invite).not_to be_valid
+    end
+
+    it "rejects blanking the name of an alias invite" do
+      invite = FactoryBot.create(:user_invite, :alias)
+
+      expect(invite.update(first_name: "")).to be false
+      expect(invite.reload.update(last_name: "")).to be false
+    end
+
+    it "does not block accepting or resending an alias invite saved without a name before the rule" do
+      user = FactoryBot.create(:user)
+      invite = FactoryBot.create(:user_invite, :alias, email: user.email)
+      invite.update_columns(first_name: nil, last_name: nil)
+
+      expect { invite.resend! }.not_to raise_error
+      expect { invite.accept!(user) }.not_to raise_error
+      expect(user.reload.uses_alias).to be true
+    end
+
     it "accepts real language codes" do
       english
       invite = FactoryBot.build(:user_invite, grants: {"us" => ["en", "*"]})
@@ -264,6 +300,51 @@ describe UserInvite do
       expect(admin.reload.admin).to be true
     end
 
+    it "stores the alias and leaves the real name alone" do
+      user.update!(first_name: "Real", last_name: "Person", name: "Real Person")
+      invite = FactoryBot.create(:user_invite, :alias, email: user.email)
+
+      invite.accept!(user)
+
+      expect(user.reload).to have_attributes(
+        uses_alias: true, alias_first_name: "Alex", alias_last_name: "Rivers",
+        first_name: "Real", last_name: "Person", name: "Real Person"
+      )
+    end
+
+    it "copies no name from an invite that is not an alias one" do
+      invite = FactoryBot.create(:user_invite, email: user.email)
+
+      invite.accept!(user)
+
+      expect(user.reload).to have_attributes(uses_alias: false, alias_first_name: nil, alias_last_name: nil)
+    end
+
+    context "when the user already has an alias" do
+      let(:user) { FactoryBot.create(:user, uses_alias: true, alias_first_name: "Sam", alias_last_name: "Stone") }
+
+      it "keeps it when the invite is not an alias one" do
+        FactoryBot.create(:user_invite, email: user.email).accept!(user)
+
+        expect(user.reload).to have_attributes(uses_alias: true, alias_first_name: "Sam", alias_last_name: "Stone")
+      end
+
+      it "replaces the name when the invite carries a new alias" do
+        FactoryBot.create(:user_invite, :alias, email: user.email).accept!(user)
+
+        expect(user.reload).to have_attributes(uses_alias: true, alias_first_name: "Alex", alias_last_name: "Rivers")
+      end
+
+      it "keeps the name when an older alias invite has none" do
+        invite = FactoryBot.create(:user_invite, :alias, email: user.email)
+        invite.update_columns(first_name: nil, last_name: nil)
+
+        invite.accept!(user)
+
+        expect(user.reload).to have_attributes(uses_alias: true, alias_first_name: "Sam", alias_last_name: "Stone")
+      end
+    end
+
     it "refuses a second use" do
       invite = FactoryBot.create(:user_invite, email: user.email)
       invite.accept!(user)
@@ -282,12 +363,13 @@ describe UserInvite do
     end
 
     it "rolls back everything when a grant cannot be written" do
-      invite = FactoryBot.create(:user_invite, :superadmin, email: user.email, grants: {"us" => ["*"]})
+      invite = FactoryBot.create(:user_invite, :superadmin, :alias, email: user.email, grants: {"us" => ["*"]})
       allow_any_instance_of(ResourceScorePermission).to receive(:save!).and_raise("boom")
 
       expect { invite.accept!(user) }.to raise_error(RuntimeError, "boom")
 
       expect(user.reload.admin).to be false
+      expect(user.uses_alias).to be false
       expect(user.resource_score_permissions).to be_empty
       expect(invite.reload).to be_pending
     end

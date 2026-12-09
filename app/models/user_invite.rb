@@ -31,6 +31,9 @@ class UserInvite < ApplicationRecord
   # accept! must still be able to stamp it.
   validate :grants_or_admin_present, if: -> { new_record? || will_save_change_to_admin? || will_save_change_to_grants? }
   validate :only_one_pending_per_email
+  # Guarded like the grants: an alias invite saved without a name before this
+  # rule must still be resendable and redeemable.
+  validates :first_name, :last_name, presence: true, if: -> { uses_alias? && changes_alias? }
 
   before_validation :default_expiry, on: :create
 
@@ -101,6 +104,7 @@ class UserInvite < ApplicationRecord
       pairs, skipped = ResourceScoreGrants.resolve_lenient(grants)
 
       user.update!(admin: true) if admin? && !user.admin?
+      user.update!(alias_attributes) if uses_alias?
 
       pairs.each do |country, language|
         # first_or_create! rather than create!: the user may be an existing
@@ -135,6 +139,17 @@ class UserInvite < ApplicationRecord
   # casecmp? because citext only ignores case inside the database.
   def addressed_to?(user)
     user.sso_guid.present? && email.casecmp?(user.email)
+  end
+
+  def changes_alias?
+    new_record? || will_save_change_to_uses_alias? ||
+      will_save_change_to_first_name? || will_save_change_to_last_name?
+  end
+
+  # On an alias invite the names are the alias, not the person's real name.
+  # compact_blank so an invite without a name cannot wipe an alias already set.
+  def alias_attributes
+    {uses_alias: true, alias_first_name: first_name, alias_last_name: last_name}.compact_blank
   end
 
   def default_expiry

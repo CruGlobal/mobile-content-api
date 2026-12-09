@@ -10,7 +10,7 @@ class UserInviteSerializer < ActiveModel::Serializer
   attributes :email, :admin, :grants, :status, :token
   attribute :first_name, key: "given-name"
   attribute :last_name, key: "family-name"
-  attribute :email_is_alias, key: "email-is-alias"
+  attribute :uses_alias, key: "uses-alias"
   attribute :expires_at, key: "expires-at"
   attribute :created_at, key: "created-at"
   attribute :accepted_at, key: "accepted-at"
