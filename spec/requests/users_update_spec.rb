@@ -103,6 +103,83 @@ describe "Users update", type: :request do
     end
   end
 
+  describe "the alias" do
+    let(:alias_user) { FactoryBot.create(:user, :alias) }
+    let(:new_alias) { {"uses-alias" => true, "alias-given-name" => "Sam", "alias-family-name" => "Stone"} }
+
+    def error_detail = JSON.parse(response.body)["errors"].first["detail"]
+
+    it "lets an admin turn it on, leaving the real name alone" do
+      patch "/users/#{subject_user.id}", params: body(new_alias), headers: headers_for(admin)
+
+      expect(response).to have_http_status(:ok)
+      expect(subject_user.reload).to have_attributes(
+        uses_alias: true, alias_first_name: "Sam", alias_last_name: "Stone",
+        first_name: "Before", last_name: "Change"
+      )
+      expect(JSON.parse(response.body)["data"]["attributes"]).to include(new_alias.merge("email" => nil))
+    end
+
+    it "refuses to turn it on without both names" do
+      [new_alias.except("alias-given-name"), new_alias.merge("alias-family-name" => " ")].each do |attributes|
+        patch "/users/#{subject_user.id}", params: body(attributes), headers: headers_for(admin)
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(error_detail).to include("needs a first and last name")
+        expect(subject_user.reload.uses_alias).to be(false)
+      end
+    end
+
+    it "lets an admin rename it, one name at a time" do
+      patch "/users/#{alias_user.id}", params: body("alias-given-name" => "Sam"), headers: headers_for(admin)
+
+      expect(response).to have_http_status(:ok)
+      expect(alias_user.reload).to have_attributes(uses_alias: true, alias_first_name: "Sam", alias_last_name: "Rivers")
+    end
+
+    it "refuses to blank a name" do
+      patch "/users/#{alias_user.id}", params: body("alias-given-name" => ""), headers: headers_for(admin)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(alias_user.reload.alias_first_name).to eq("Alex")
+    end
+
+    it "refuses to turn it off, and writes nothing else from the request" do
+      [false, "false", ""].each do |off|
+        patch "/users/#{alias_user.id}",
+          params: body("uses-alias" => off, "admin" => true), headers: headers_for(admin)
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(error_detail).to include("cannot be removed")
+        expect(alias_user.reload).to have_attributes(uses_alias: true, admin: false)
+      end
+    end
+
+    it "accepts uses-alias: false for a user without one" do
+      patch "/users/#{subject_user.id}",
+        params: body("uses-alias" => false, "given-name" => "After"), headers: headers_for(admin)
+
+      expect(response).to have_http_status(:ok)
+      expect(subject_user.reload).to have_attributes(uses_alias: false, first_name: "After")
+    end
+
+    it "does not block other edits to an alias user who has no alias name" do
+      alias_user.update_columns(alias_first_name: nil, alias_last_name: nil)
+
+      patch "/users/#{alias_user.id}", params: body("admin" => true), headers: headers_for(admin)
+
+      expect(response).to have_http_status(:ok)
+      expect(alias_user.reload.admin).to be(true)
+    end
+
+    it "ignores a non-admin setting their own" do
+      patch "/users/#{editor.id}", params: body(new_alias), headers: headers_for(editor)
+
+      expect(response).to have_http_status(:ok)
+      expect(editor.reload).to have_attributes(uses_alias: false, alias_first_name: nil, alias_last_name: nil)
+    end
+  end
+
   describe "demoting an admin" do
     let!(:other_admin) { FactoryBot.create(:user, admin: true) }
 

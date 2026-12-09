@@ -18,6 +18,13 @@ class UserInviteSerializer < ActiveModel::Serializer
   attribute :invited_by_id, key: "invited-by-id"
   attribute :accepted_by_id, key: "accepted-by-id"
 
+  # Once accepted, an invite names its user through accepted-by-id, so the email
+  # or name next to it would reveal who is behind an alias. Hidden on every
+  # accepted invite, not only alias ones: a user can be given an alias later.
+  %i[email first_name last_name].each do |field|
+    define_method(field) { object.public_send(field) unless object.accepted? }
+  end
+
   # iso8601 rather than the default, which adds millisecond digits.
   def expires_at
     object.expires_at.iso8601

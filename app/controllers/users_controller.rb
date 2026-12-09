@@ -36,7 +36,7 @@ class UsersController < WithUserController
   end
 
   def update
-    refusal = demotion_refusal
+    refusal = demotion_refusal || alias_refusal
     return render json: {errors: [{detail: refusal}]}, status: :unprocessable_content if refusal
 
     @user.update!(user_params)
@@ -69,15 +69,19 @@ class UsersController < WithUserController
       email: permitted[:email],
       first_name: permitted[:"given-name"],
       last_name: permitted[:"family-name"],
-      admin: permitted[:admin]
+      admin: permitted[:admin],
+      uses_alias: permitted[:"uses-alias"],
+      alias_first_name: permitted[:"alias-given-name"],
+      alias_last_name: permitted[:"alias-family-name"]
     }.compact
   end
 
   # Only an admin may set admin: a non-admin can PATCH their own record, so
-  # permitting it unconditionally would be a self-promotion path.
+  # permitting it unconditionally would be a self-promotion path. The alias is
+  # the admins' to manage too.
   def update_keys
     keys = [:email, :"given-name", :"family-name"]
-    keys << :admin if current_user&.admin
+    keys.push(:admin, :"uses-alias", :"alias-given-name", :"alias-family-name") if current_user&.admin
     keys
   end
 
@@ -93,6 +97,22 @@ class UsersController < WithUserController
       "The last remaining admin cannot be demoted."
     elsif @user.id == current_user.id
       "You cannot remove your own admin access."
+    end
+  end
+
+  # An alias is one-way: turning it off would reveal the person to every admin.
+  # Checked here rather than in the model so that it can still be undone from a
+  # console, and so that a login or redemption is never blocked by a missing name.
+  def alias_refusal
+    changes = user_params.slice(:uses_alias, :alias_first_name, :alias_last_name)
+    return if changes.empty?
+
+    result = @user.dup.tap { |user| user.assign_attributes(changes) }
+
+    if @user.uses_alias? && !result.uses_alias?
+      "An alias cannot be removed once it is in use."
+    elsif result.uses_alias? && (result.alias_first_name.blank? || result.alias_last_name.blank?)
+      "An alias needs a first and last name."
     end
   end
 

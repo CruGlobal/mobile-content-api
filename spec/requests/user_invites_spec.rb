@@ -240,6 +240,19 @@ describe "UserInvites management", type: :request do
       expect(ids).to contain_exactly(live.id.to_s, stale.id.to_s, used.id.to_s)
     end
 
+    it "hides the email and name on accepted invites only" do
+      get "/users/invites?filter[status]=all", headers: headers_for(admin)
+
+      rows = JSON.parse(response.body)["data"].to_h { |row| [row["id"], row["attributes"]] }
+      expect(rows[used.id.to_s]).to include(
+        "email" => nil, "given-name" => nil, "family-name" => nil, "accepted-by-id" => used.accepted_by_id.to_s
+      )
+      expect(response.body).not_to include(used.email)
+      [live, stale].each do |invite|
+        expect(rows[invite.id.to_s]).to include("email" => invite.email, "given-name" => "Jane", "family-name" => "Smith")
+      end
+    end
+
     it "treats a malformed filter as the default" do
       get "/users/invites?filter=expired", headers: headers_for(admin)
 
@@ -262,6 +275,15 @@ describe "UserInvites management", type: :request do
 
       expect(response).to have_http_status(:ok)
       expect(JSON.parse(response.body)["data"]["id"]).to eq(invite.id.to_s)
+    end
+
+    it "hides the email and name once accepted, but keeps them on record" do
+      used = FactoryBot.create(:user_invite, :accepted, email: "jane@partner.org")
+
+      get "/users/invites/#{used.id}", headers: headers_for(admin)
+
+      expect(JSON.parse(response.body)["data"]["attributes"]).to include("email" => nil, "given-name" => nil, "family-name" => nil)
+      expect(used.reload).to have_attributes(email: "jane@partner.org", first_name: "Jane", last_name: "Smith")
     end
 
     it "404s an unknown id" do
