@@ -4,6 +4,16 @@ class UsersController < WithUserController
   DEFAULT_PAGE_SIZE = 25
   MAX_PAGE_SIZE = 100
 
+  # sort=<field> or sort=-<field>, keyed by the serializer's attribute names.
+  # Names sort by the alias for an alias user: their real name would place them
+  # among the people it belongs to. Blank names go last either way.
+  SORTABLE_COLUMNS = {
+    "given-name" => "LOWER(NULLIF(TRIM(CASE WHEN users.uses_alias THEN users.alias_first_name ELSE users.first_name END), ''))",
+    "family-name" => "LOWER(NULLIF(TRIM(CASE WHEN users.uses_alias THEN users.alias_last_name ELSE users.last_name END), ''))",
+    "uses-alias" => "users.uses_alias",
+    "admin" => "users.admin"
+  }.freeze
+
   # The inherited subject authorization is per-user and meaningless for a
   # collection, so index swaps it for an admin gate. The enumeration guard is
   # unaffected: a non-admin gets no listing at all.
@@ -122,9 +132,27 @@ class UsersController < WithUserController
   def paginated(scope)
     scope
       .includes(:user_attributes, :tools, :user_training_tips, resource_score_permissions: :language)
-      .order(:id)
+      .order(*sort_order)
       .limit(page_size)
       .offset((page_number - 1) * page_size)
+  end
+
+  # id always comes last so rows that tie keep a fixed order and paging is
+  # stable. An unknown field is refused rather than ignored, like
+  # filter[access]: a typo would otherwise look like a sort that did nothing.
+  def sort_order
+    raw = params[:sort]
+    return [:id] unless raw.is_a?(String) && raw.strip.present?
+
+    clauses = raw.split(",").map do |field|
+      field = field.strip
+      column = SORTABLE_COLUMNS[field.delete_prefix("-")]
+      raise InvalidRequestError, "sort must be one of: #{SORTABLE_COLUMNS.keys.join(", ")}" unless column
+
+      Arel.sql("#{column} #{field.start_with?("-") ? "DESC" : "ASC"} NULLS LAST")
+    end
+
+    clauses << :id
   end
 
   # One case-insensitive substring match across the name and email columns,

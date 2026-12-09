@@ -366,4 +366,63 @@ describe "Users index", type: :request do
       expect(ids).to include(plain.id, admin.id, other_admin.id, mx_user.id, double_user.id)
     end
   end
+
+  describe "sort" do
+    let(:admin) { FactoryBot.create(:user, admin: true, first_name: "Root", last_name: "Admin") }
+    let!(:amy) { FactoryBot.create(:user, first_name: "amy", last_name: "zed") }
+    let!(:bob) { FactoryBot.create(:user, first_name: "Bob", last_name: "Young") }
+    # The real name would sort first on both columns, so a leak shows up as
+    # this user moving to the top.
+    let!(:aliased) do
+      FactoryBot.create(:user, :alias, first_name: "Aaron", last_name: "Aardvark",
+        alias_first_name: "Zack", alias_last_name: "Xu")
+    end
+    let!(:nameless) { FactoryBot.create(:user, first_name: " ", last_name: nil) }
+
+    def sorted_by(sort)
+      get "/users", params: {sort: sort}, headers: headers_for(admin)
+      ids
+    end
+
+    it "sorts by first name, case-insensitively, using the alias for an alias user" do
+      expect(sorted_by("given-name")).to eq([amy.id, bob.id, admin.id, aliased.id, nameless.id])
+    end
+
+    it "reverses with a leading minus and still puts blank names last" do
+      expect(sorted_by("-given-name")).to eq([aliased.id, admin.id, bob.id, amy.id, nameless.id])
+    end
+
+    it "sorts by last name, using the alias for an alias user" do
+      expect(sorted_by("family-name")).to eq([admin.id, aliased.id, bob.id, amy.id, nameless.id])
+    end
+
+    it "sorts by whether the user has an alias" do
+      expect(sorted_by("-uses-alias").first).to eq(aliased.id)
+    end
+
+    it "sorts by role" do
+      expect(sorted_by("-admin").first).to eq(admin.id)
+    end
+
+    it "breaks ties by id so paging is stable" do
+      twins = FactoryBot.create_list(:user, 2, first_name: "Bob", last_name: "Young")
+
+      expect(sorted_by("given-name")).to eq([amy.id, bob.id, *twins.map(&:id), admin.id, aliased.id, nameless.id])
+    end
+
+    it "refuses an unknown field" do
+      ["email", "-", "given-name,name"].each do |sort|
+        get "/users", params: {sort: sort}, headers: headers_for(admin)
+
+        expect(response).to have_http_status(:unprocessable_content), "expected #{sort.inspect} to be refused"
+      end
+    end
+
+    it "falls back to id order for a blank or non-string sort" do
+      expected = [admin, amy, bob, aliased, nameless].map(&:id).sort
+
+      expect(sorted_by("")).to eq(expected)
+      expect(sorted_by(["given-name"])).to eq(expected)
+    end
+  end
 end
