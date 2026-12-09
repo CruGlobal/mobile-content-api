@@ -65,6 +65,20 @@ describe "Users update", type: :request do
       expect(subject_user.user_attributes.find_by(key: "something").value).to eq("kept")
     end
 
+    it "ignores a non-admin changing their own email, and saves the rest" do
+      original = editor.email
+
+      patch "/users/me",
+        params: body("email" => "new@example.com", "given-name" => "New", "attr-something" => "kept"),
+        headers: headers_for(editor)
+
+      expect(response).to have_http_status(:ok)
+      editor.reload
+      expect(editor.email).to eq(original)
+      expect(editor.first_name).to eq("New")
+      expect(editor.user_attributes.find_by(key: "something").value).to eq("kept")
+    end
+
     it "leaves omitted columns alone rather than nulling them" do
       patch "/users/#{subject_user.id}",
         params: body("given-name" => "OnlyFirst"), headers: headers_for(admin)

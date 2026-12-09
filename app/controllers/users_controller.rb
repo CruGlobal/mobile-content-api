@@ -77,11 +77,12 @@ class UsersController < WithUserController
   end
 
   # Only an admin may set admin: a non-admin can PATCH their own record, so
-  # permitting it unconditionally would be a self-promotion path. The alias is
-  # the admins' to manage too.
+  # permitting it unconditionally would be a self-promotion path. Email likewise:
+  # an invite is redeemed by matching it, so setting your own would let you claim
+  # someone else's. The alias is the admins' to manage too.
   def update_keys
-    keys = [:email, :"given-name", :"family-name"]
-    keys.push(:admin, :"uses-alias", :"alias-given-name", :"alias-family-name") if current_user&.admin
+    keys = [:"given-name", :"family-name"]
+    keys.push(:email, :admin, :"uses-alias", :"alias-given-name", :"alias-family-name") if current_user&.admin
     keys
   end
 
