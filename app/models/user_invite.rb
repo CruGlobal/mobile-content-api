@@ -15,6 +15,8 @@ class UserInvite < ApplicationRecord
 
   class AlreadyAccepted < StandardError; end
 
+  class WrongRecipient < StandardError; end
+
   has_secure_token :token, length: TOKEN_LENGTH
 
   belongs_to :invited_by, class_name: "User", optional: true
@@ -87,13 +89,14 @@ class UserInvite < ApplicationRecord
   #
   # @return [Array<String>] "country/code" grants that could not be resolved
   #   and were skipped (a language deleted since the invite was created)
-  # @raise [AlreadyAccepted, Expired]
+  # @raise [AlreadyAccepted, Expired, WrongRecipient]
   def accept!(user)
     skipped = []
 
     with_lock do
       raise AlreadyAccepted if accepted?
       raise Expired if expired?
+      raise WrongRecipient unless addressed_to?(user)
 
       pairs, skipped = ResourceScoreGrants.resolve_lenient(grants)
 
@@ -111,8 +114,8 @@ class UserInvite < ApplicationRecord
             .first_or_create!
         end
       rescue ActiveRecord::RecordNotUnique
-        # A concurrent redemption for the same user (e.g. a primary and an alias
-        # invite) wrote this grant between our SELECT and INSERT. The invitee
+        # A concurrent write for the same user (e.g. an admin saving their
+        # countries) added this grant between our SELECT and INSERT. The invitee
         # holds it either way, so there is nothing to do.
       end
 
@@ -126,6 +129,13 @@ class UserInvite < ApplicationRecord
   end
 
   private
+
+  # sso_guid is only ever set by an Okta login. The other providers keep separate
+  # user records that can carry the same email, so the email alone is not enough.
+  # casecmp? because citext only ignores case inside the database.
+  def addressed_to?(user)
+    user.sso_guid.present? && email.casecmp?(user.email)
+  end
 
   def default_expiry
     self.expires_at ||= DEFAULT_TTL.from_now

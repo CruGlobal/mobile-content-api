@@ -88,11 +88,12 @@ describe UserInvite do
     end
 
     it "does not block accepting or resending a pending invite saved empty before the rule" do
-      invite = FactoryBot.create(:user_invite)
+      user = FactoryBot.create(:user)
+      invite = FactoryBot.create(:user_invite, email: user.email)
       invite.update_column(:grants, {})
 
       expect { invite.resend! }.not_to raise_error
-      expect { invite.accept!(FactoryBot.create(:user)) }.not_to raise_error
+      expect { invite.accept!(user) }.not_to raise_error
       expect(invite.reload).to be_accepted
     end
 
@@ -162,7 +163,7 @@ describe UserInvite do
 
     it "adds the grants, stamps the acceptor and marks the invite used" do
       spanish
-      invite = FactoryBot.create(:user_invite, grants: {"mx" => ["es"], "vn" => ["*"]})
+      invite = FactoryBot.create(:user_invite, email: user.email, grants: {"mx" => ["es"], "vn" => ["*"]})
 
       skipped = invite.accept!(user)
 
@@ -175,7 +176,7 @@ describe UserInvite do
 
     it "is additive: existing grants survive" do
       FactoryBot.create(:resource_score_permission, user: user, country: "us", language: english)
-      invite = FactoryBot.create(:user_invite, grants: {"mx" => ["*"]})
+      invite = FactoryBot.create(:user_invite, email: user.email, grants: {"mx" => ["*"]})
 
       invite.accept!(user)
 
@@ -184,14 +185,14 @@ describe UserInvite do
 
     it "is a no-op for a grant the user already holds" do
       FactoryBot.create(:resource_score_permission, :all_languages, user: user, country: "us")
-      invite = FactoryBot.create(:user_invite, grants: {"us" => ["*"]})
+      invite = FactoryBot.create(:user_invite, email: user.email, grants: {"us" => ["*"]})
 
       expect { invite.accept!(user) }.not_to change { user.resource_score_permissions.count }
       expect(invite.reload).to be_accepted
     end
 
     it "treats a grant written concurrently by another redemption as already held" do
-      invite = FactoryBot.create(:user_invite, grants: {"us" => ["*"], "mx" => ["*"]})
+      invite = FactoryBot.create(:user_invite, email: user.email, grants: {"us" => ["*"], "mx" => ["*"]})
       # Two invites resolving to one user lock different rows, so both can pass the
       # uniqueness check and then collide on the unique index at INSERT time. Slip
       # the competing row in between the two to get the database's real error.
@@ -211,17 +212,43 @@ describe UserInvite do
       expect(invite.reload).to be_accepted
     end
 
-    it "does not touch the acceptor's email, so an alias invite still applies" do
-      invite = FactoryBot.create(:user_invite, email: "alias@partner.org")
+    it "matches the email regardless of case" do
+      invite = FactoryBot.create(:user_invite, email: user.email.upcase)
 
       invite.accept!(user)
 
-      expect(user.reload.email).not_to eq("alias@partner.org")
-      expect(user.resource_score_grants).to eq({"us" => ["*"]})
+      expect(invite.reload.accepted_by).to eq(user)
+    end
+
+    it "refuses a user with a different email" do
+      invite = FactoryBot.create(:user_invite, :superadmin, grants: {"us" => ["*"]})
+
+      expect { invite.accept!(user) }.to raise_error(UserInvite::WrongRecipient)
+
+      expect(user.reload.admin).to be false
+      expect(user.resource_score_permissions).to be_empty
+      expect(invite.reload).to be_pending
+    end
+
+    it "refuses a user from another login provider, even with the invited email" do
+      google_user = FactoryBot.create(:user, sso_guid: nil, google_user_id: "google-1")
+      invite = FactoryBot.create(:user_invite, email: google_user.email)
+
+      expect { invite.accept!(google_user) }.to raise_error(UserInvite::WrongRecipient)
+
+      expect(google_user.resource_score_permissions).to be_empty
+      expect(invite.reload).to be_pending
+    end
+
+    it "checks the invite's current email, not the one loaded before the lock" do
+      invite = FactoryBot.create(:user_invite, email: user.email)
+      UserInvite.find(invite.id).update!(email: "corrected@partner.org")
+
+      expect { invite.accept!(user) }.to raise_error(UserInvite::WrongRecipient)
     end
 
     it "promotes to admin when the invite carries the flag" do
-      invite = FactoryBot.create(:user_invite, :superadmin)
+      invite = FactoryBot.create(:user_invite, :superadmin, email: user.email)
 
       invite.accept!(user)
 
@@ -230,7 +257,7 @@ describe UserInvite do
 
     it "never demotes an existing admin" do
       admin = FactoryBot.create(:user, admin: true)
-      invite = FactoryBot.create(:user_invite, admin: false)
+      invite = FactoryBot.create(:user_invite, email: admin.email, admin: false)
 
       invite.accept!(admin)
 
@@ -238,7 +265,7 @@ describe UserInvite do
     end
 
     it "refuses a second use" do
-      invite = FactoryBot.create(:user_invite)
+      invite = FactoryBot.create(:user_invite, email: user.email)
       invite.accept!(user)
       other = FactoryBot.create(:user)
 
@@ -247,7 +274,7 @@ describe UserInvite do
     end
 
     it "refuses an expired invite" do
-      invite = FactoryBot.create(:user_invite, :expired)
+      invite = FactoryBot.create(:user_invite, :expired, email: user.email)
 
       expect { invite.accept!(user) }.to raise_error(UserInvite::Expired)
       expect(user.resource_score_permissions).to be_empty
@@ -255,7 +282,7 @@ describe UserInvite do
     end
 
     it "rolls back everything when a grant cannot be written" do
-      invite = FactoryBot.create(:user_invite, :superadmin, grants: {"us" => ["*"]})
+      invite = FactoryBot.create(:user_invite, :superadmin, email: user.email, grants: {"us" => ["*"]})
       allow_any_instance_of(ResourceScorePermission).to receive(:save!).and_raise("boom")
 
       expect { invite.accept!(user) }.to raise_error(RuntimeError, "boom")
@@ -266,7 +293,7 @@ describe UserInvite do
     end
 
     it "skips a language that disappeared after the invite was created" do
-      invite = FactoryBot.create(:user_invite, grants: {"mx" => ["*"]})
+      invite = FactoryBot.create(:user_invite, email: user.email, grants: {"mx" => ["*"]})
       # Bypass validation to simulate a language deleted after the fact.
       invite.update_column(:grants, {"us" => ["zz"], "mx" => ["*"]})
 
