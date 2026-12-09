@@ -110,14 +110,20 @@ class UsersController < WithUserController
   # which is what an admin picking a user out of a list actually types. email is
   # citext so ILIKE on it is redundant, but keeping the clause uniform is
   # clearer than special-casing one column.
+  #
+  # An alias user matches on the alias only: a hit on their real name or email
+  # would reveal who is behind it.
   def filtered_users
     scope = User.all
     term = search_term
 
     if term
-      scope = scope.where(
+      pattern = "%#{User.sanitize_sql_like(term)}%"
+      scope = scope.where(uses_alias: false).where(
         "email ILIKE :term OR name ILIKE :term OR first_name ILIKE :term OR last_name ILIKE :term",
-        term: "%#{User.sanitize_sql_like(term)}%"
+        term: pattern
+      ).or(
+        scope.where(uses_alias: true).where("CONCAT_WS(' ', alias_first_name, alias_last_name) ILIKE ?", pattern)
       )
     end
 

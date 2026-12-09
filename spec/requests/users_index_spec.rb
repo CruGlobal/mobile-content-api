@@ -189,6 +189,29 @@ describe "Users index", type: :request do
       expect(ids).to eq([diana.id])
     end
 
+    context "with an alias user" do
+      let!(:bruce) do
+        FactoryBot.create(:user, :alias, first_name: "Bruce", last_name: "Wayne",
+          email: "bruce@gotham.org", name: "Bruce Wayne")
+      end
+
+      it "matches on the alias" do
+        ["alex", "RIVERS", "Alex Rivers"].each do |term|
+          get "/users", params: {filter: {search: term}}, headers: headers_for(admin)
+
+          expect(ids).to eq([bruce.id]), "expected #{term} to match"
+        end
+      end
+
+      it "does not match on the real name or email" do
+        ["bruce", "wayne", "Bruce Wayne", "bruce@gotham.org"].each do |term|
+          get "/users", params: {filter: {search: term}}, headers: headers_for(admin)
+
+          expect(ids).to eq([]), "expected #{term} not to match"
+        end
+      end
+    end
+
     it "ignores a blank search rather than matching nothing" do
       get "/users?filter[search]=   ", headers: headers_for(admin)
 
