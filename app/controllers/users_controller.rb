@@ -122,6 +122,9 @@ class UsersController < WithUserController
 
     if @user.uses_alias? && !result.uses_alias?
       "An alias cannot be removed once it is in use."
+    # A blank value casts to nil, which the NOT NULL column would turn into a 500.
+    elsif changes.key?(:uses_alias) && result.uses_alias.nil?
+      "uses-alias must be true or false."
     elsif result.uses_alias? && (result.alias_first_name.blank? || result.alias_last_name.blank?)
       "An alias needs a first and last name."
     end
@@ -142,12 +145,15 @@ class UsersController < WithUserController
   # filter[access]: a typo would otherwise look like a sort that did nothing.
   def sort_order
     raw = params[:sort]
-    return [:id] unless raw.is_a?(String) && raw.strip.present?
+    return [:id] if raw.blank?
+
+    sort_error = "sort must be one of: #{SORTABLE_COLUMNS.keys.join(", ")}"
+    raise InvalidRequestError, sort_error unless raw.is_a?(String)
 
     clauses = raw.split(",").map do |field|
       field = field.strip
       column = SORTABLE_COLUMNS[field.delete_prefix("-")]
-      raise InvalidRequestError, "sort must be one of: #{SORTABLE_COLUMNS.keys.join(", ")}" unless column
+      raise InvalidRequestError, sort_error unless column
 
       Arel.sql("#{column} #{field.start_with?("-") ? "DESC" : "ASC"} NULLS LAST")
     end

@@ -410,19 +410,20 @@ describe "Users index", type: :request do
       expect(sorted_by("given-name")).to eq([amy.id, bob.id, *twins.map(&:id), admin.id, aliased.id, nameless.id])
     end
 
-    it "refuses an unknown field" do
-      ["email", "-", "given-name,name"].each do |sort|
+    it "sorts by several fields in order, ignoring spaces around them" do
+      expect(sorted_by("-admin, family-name")).to eq([admin.id, aliased.id, bob.id, amy.id, nameless.id])
+    end
+
+    it "refuses an unknown field or a sort that is not a string" do
+      ["email", "-", "given-name,name", ["given-name"], {"a" => "given-name"}].each do |sort|
         get "/users", params: {sort: sort}, headers: headers_for(admin)
 
         expect(response).to have_http_status(:unprocessable_content), "expected #{sort.inspect} to be refused"
       end
     end
 
-    it "falls back to id order for a blank or non-string sort" do
-      expected = [admin, amy, bob, aliased, nameless].map(&:id).sort
-
-      expect(sorted_by("")).to eq(expected)
-      expect(sorted_by(["given-name"])).to eq(expected)
+    it "falls back to id order for a blank sort" do
+      expect(sorted_by("")).to eq([admin, amy, bob, aliased, nameless].map(&:id).sort)
     end
   end
 end

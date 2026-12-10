@@ -169,6 +169,14 @@ describe "Users update", type: :request do
       end
     end
 
+    it "refuses a blank uses-alias for a user without one" do
+      patch "/users/#{subject_user.id}", params: body("uses-alias" => ""), headers: headers_for(admin)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(error_detail).to include("true or false")
+      expect(subject_user.reload.uses_alias).to be(false)
+    end
+
     it "accepts uses-alias: false for a user without one" do
       patch "/users/#{subject_user.id}",
         params: body("uses-alias" => false, "given-name" => "After"), headers: headers_for(admin)
