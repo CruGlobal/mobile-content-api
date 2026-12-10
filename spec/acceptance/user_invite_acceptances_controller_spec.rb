@@ -14,7 +14,7 @@ resource "UserInviteAcceptancesController" do
     let(:user) { FactoryBot.create(:user, admin: false) }
     requires_okta_login
 
-    let(:invite) { FactoryBot.create(:user_invite, grants: {"mx" => ["*"]}) }
+    let(:invite) { FactoryBot.create(:user_invite, email: user.email, grants: {"mx" => ["*"]}) }
     let(:data) { {attributes: {token: invite.token}} }
 
     it "merges the invitation's grants into the caller and returns the user" do

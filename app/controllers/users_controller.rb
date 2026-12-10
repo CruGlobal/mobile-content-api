@@ -4,6 +4,17 @@ class UsersController < WithUserController
   DEFAULT_PAGE_SIZE = 25
   MAX_PAGE_SIZE = 100
 
+  # sort=<field> or sort=-<field>, keyed by the serializer's attribute names.
+  # Names sort by the alias for an alias user: their real name would place them
+  # among the people it belongs to. Blank names go last either way.
+  SORTABLE_COLUMNS = {
+    "given-name" => "LOWER(NULLIF(TRIM(CASE WHEN users.uses_alias THEN users.alias_first_name ELSE users.first_name END), ''))",
+    "family-name" => "LOWER(NULLIF(TRIM(CASE WHEN users.uses_alias THEN users.alias_last_name ELSE users.last_name END), ''))",
+    "uses-alias" => "users.uses_alias",
+    "admin" => "users.admin"
+  }.freeze
+  UNKNOWN_SORT_ERROR = "sort must be one of: #{SORTABLE_COLUMNS.keys.join(", ")}"
+
   # The inherited subject authorization is per-user and meaningless for a
   # collection, so index swaps it for an admin gate. The enumeration guard is
   # unaffected: a non-admin gets no listing at all.
@@ -36,7 +47,7 @@ class UsersController < WithUserController
   end
 
   def update
-    refusal = demotion_refusal
+    refusal = demotion_refusal || alias_refusal
     return render json: {errors: [{detail: refusal}]}, status: :unprocessable_content if refusal
 
     @user.update!(user_params)
@@ -69,15 +80,20 @@ class UsersController < WithUserController
       email: permitted[:email],
       first_name: permitted[:"given-name"],
       last_name: permitted[:"family-name"],
-      admin: permitted[:admin]
+      admin: permitted[:admin],
+      uses_alias: permitted[:"uses-alias"],
+      alias_first_name: permitted[:"alias-given-name"],
+      alias_last_name: permitted[:"alias-family-name"]
     }.compact
   end
 
   # Only an admin may set admin: a non-admin can PATCH their own record, so
-  # permitting it unconditionally would be a self-promotion path.
+  # permitting it unconditionally would be a self-promotion path. Email likewise:
+  # an invite is redeemed by matching it, so setting your own would let you claim
+  # someone else's. The alias is the admins' to manage too.
   def update_keys
-    keys = [:email, :"given-name", :"family-name"]
-    keys << :admin if current_user&.admin
+    keys = [:"given-name", :"family-name"]
+    keys.push(:email, :admin, :"uses-alias", :"alias-given-name", :"alias-family-name") if current_user&.admin
     keys
   end
 
@@ -96,28 +112,73 @@ class UsersController < WithUserController
     end
   end
 
+  # An alias is one-way: turning it off would reveal the person to every admin.
+  # Checked here rather than in the model so that it can still be undone from a
+  # console, and so that a login or redemption is never blocked by a missing name.
+  def alias_refusal
+    changes = user_params.slice(:uses_alias, :alias_first_name, :alias_last_name)
+    return if changes.empty?
+
+    result = @user.dup.tap { |user| user.assign_attributes(changes) }
+
+    if @user.uses_alias? && !result.uses_alias?
+      "An alias cannot be removed once it is in use."
+    # A blank value casts to nil, which the NOT NULL column would turn into a 500.
+    elsif changes.key?(:uses_alias) && result.uses_alias.nil?
+      "uses-alias must be true or false."
+    elsif result.uses_alias? && (result.alias_first_name.blank? || result.alias_last_name.blank?)
+      "An alias needs a first and last name."
+    end
+  end
+
   # UserSerializer reads user_attributes, both has_many relationships and the
   # grants' languages, so every row costs extra queries unless preloaded here.
   def paginated(scope)
     scope
       .includes(:user_attributes, :tools, :user_training_tips, resource_score_permissions: :language)
-      .order(:id)
+      .order(*sort_order)
       .limit(page_size)
       .offset((page_number - 1) * page_size)
+  end
+
+  # id always comes last so rows that tie keep a fixed order and paging is
+  # stable. An unknown field is refused rather than ignored, like
+  # filter[access]: a typo would otherwise look like a sort that did nothing.
+  def sort_order
+    raw = params[:sort]
+    return [:id] if raw.blank?
+
+    raise InvalidRequestError, "sort must be a comma-separated string" unless raw.is_a?(String)
+
+    clauses = raw.split(",").map do |field|
+      field = field.strip
+      column = SORTABLE_COLUMNS[field.delete_prefix("-")]
+      raise InvalidRequestError, UNKNOWN_SORT_ERROR unless column
+
+      Arel.sql("#{column} #{field.start_with?("-") ? "DESC" : "ASC"} NULLS LAST")
+    end
+
+    clauses << :id
   end
 
   # One case-insensitive substring match across the name and email columns,
   # which is what an admin picking a user out of a list actually types. email is
   # citext so ILIKE on it is redundant, but keeping the clause uniform is
   # clearer than special-casing one column.
+  #
+  # An alias user matches on the alias only: a hit on their real name or email
+  # would reveal who is behind it.
   def filtered_users
     scope = User.all
     term = search_term
 
     if term
-      scope = scope.where(
+      pattern = "%#{User.sanitize_sql_like(term)}%"
+      scope = scope.where(uses_alias: false).where(
         "email ILIKE :term OR name ILIKE :term OR first_name ILIKE :term OR last_name ILIKE :term",
-        term: "%#{User.sanitize_sql_like(term)}%"
+        term: pattern
+      ).or(
+        scope.where(uses_alias: true).where("CONCAT_WS(' ', alias_first_name, alias_last_name) ILIKE ?", pattern)
       )
     end
 

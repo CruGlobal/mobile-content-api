@@ -105,14 +105,14 @@ class UserInvitesController < SecureController
   # normalized here so a bad country or language answers at invite time, not
   # when someone tries to redeem it.
   def invite_params
-    permitted = data_attrs.permit(:email, :"given-name", :"family-name", :admin, :"email-is-alias", grants: {})
+    permitted = data_attrs.permit(:email, :"given-name", :"family-name", :admin, :"uses-alias", grants: {})
 
     {
       email: permitted[:email]&.strip,
       first_name: permitted[:"given-name"],
       last_name: permitted[:"family-name"],
       admin: permitted[:admin],
-      email_is_alias: permitted[:"email-is-alias"],
+      uses_alias: permitted[:"uses-alias"],
       grants: permitted[:grants] && ResourceScoreGrants.normalize_map(permitted[:grants])
     }.compact
   end
