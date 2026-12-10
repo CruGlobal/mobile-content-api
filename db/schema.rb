@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_09_21_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_08_120100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "citext"
   enable_extension "pg_catalog.plpgsql"
@@ -369,7 +369,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_21_120000) do
     t.citext "email", null: false
     t.string "first_name"
     t.string "last_name"
-    t.boolean "email_is_alias", default: false, null: false
+    t.boolean "uses_alias", default: false, null: false
     t.boolean "admin", default: false, null: false
     t.jsonb "grants", default: {}, null: false
     t.string "token", null: false
@@ -414,6 +414,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_21_120000) do
     t.string "google_user_id"
     t.string "apple_user_id"
     t.string "name"
+    t.boolean "uses_alias", default: false, null: false
+    t.string "alias_first_name"
+    t.string "alias_last_name"
     t.index ["email"], name: "index_users_on_email"
     t.index ["sso_guid"], name: "index_users_on_sso_guid", unique: true
   end

@@ -3,13 +3,13 @@
     {
       "warning_type": "Mass Assignment",
       "warning_code": 105,
-      "fingerprint": "5f97f247d8598f2356f511cc0dd5921bacf77b982b280a7d712348b08e0f261a",
+      "fingerprint": "b1eca0da2da0633300f77c8c4115389d28c954c7026b1eb9183e2baf7df9c341",
       "check_name": "PermitAttributes",
       "message": "Potentially dangerous key allowed for mass assignment",
       "file": "app/controllers/user_invites_controller.rb",
       "line": 108,
       "link": "https://brakemanscanner.org/docs/warning_types/mass_assignment/",
-      "code": "data_attrs.permit(:email, :\"given-name\", :\"family-name\", :admin, :\"email-is-alias\", :grants => ({}))",
+      "code": "data_attrs.permit(:email, :\"given-name\", :\"family-name\", :admin, :\"uses-alias\", :grants => ({}))",
       "render_path": null,
       "location": {
         "type": "method",

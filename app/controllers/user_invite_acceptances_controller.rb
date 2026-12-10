@@ -2,10 +2,8 @@
 
 # Redeems an invitation for the caller: POST /users/me/accept-invite.
 #
-# The token is the credential. There is deliberately no email match -- a
-# superadmin may invite an alias that differs from the invitee's Okta login
-# address -- so the only checks are that the token exists, is unexpired and has
-# not been used.
+# The token alone is not enough: the caller must also be the Okta user whose
+# email the invite names. UserInvite#accept! enforces that under its row lock.
 #
 # Not a WithUserController: that base class resolves a :user_id subject, and the
 # controllers built on it let an admin act on anyone. Redemption has exactly one
@@ -33,6 +31,12 @@ class UserInviteAcceptancesController < ApplicationController
     render_invite_error("That invitation has already been used.", :conflict)
   rescue UserInvite::Expired
     render_invite_error("That invitation has expired.", :gone)
+  rescue UserInvite::WrongRecipient
+    # Does not name the invited address: the caller may not be the invitee.
+    render_invite_error(
+      "That invitation is for a different account. Log in with the Okta account it was sent to, then open the link again.",
+      :forbidden
+    )
   rescue InvalidRequestError => e
     render json: {errors: [{detail: "Error: #{e.message}"}]}, status: :unprocessable_content
   rescue ActiveRecord::RecordInvalid => e

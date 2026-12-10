@@ -25,7 +25,7 @@ describe "UserInvites management", type: :request do
       "given-name" => "Jane",
       "family-name" => "Smith",
       "admin" => false,
-      "email-is-alias" => true,
+      "uses-alias" => true,
       "grants" => {"MX" => ["*"]}
     }
   end
@@ -89,7 +89,7 @@ describe "UserInvites management", type: :request do
       expect(attrs["given-name"]).to eq("Jane")
       expect(attrs["family-name"]).to eq("Smith")
       expect(attrs["admin"]).to be false
-      expect(attrs["email-is-alias"]).to be true
+      expect(attrs["uses-alias"]).to be true
       expect(attrs["grants"]).to eq({"mx" => ["*"]})
       expect(attrs["status"]).to eq("pending")
       expect(attrs["invited-by-id"]).to eq(admin.id.to_s)
@@ -166,6 +166,22 @@ describe "UserInvites management", type: :request do
       expect(JSON.parse(response.body)["errors"].first["source"]["pointer"]).to eq("/data/attributes/email")
     end
 
+    it "ignores the retired email-is-alias spelling" do
+      post "/users/invites", params: body(valid_attributes.except("uses-alias").merge("email-is-alias" => true)), headers: headers_for(admin)
+
+      expect(response).to have_http_status(:created)
+      attrs = JSON.parse(response.body)["data"]["attributes"]
+      expect(attrs["uses-alias"]).to be false
+      expect(attrs).not_to have_key("email-is-alias")
+    end
+
+    it "rejects an alias invite without a name" do
+      post "/users/invites", params: body(valid_attributes.except("given-name", "family-name")), headers: headers_for(admin)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(UserInvite.count).to eq(0)
+    end
+
     it "answers 409 with the existing id when a pending invite already exists" do
       existing = FactoryBot.create(:user_invite, email: "JANE@partner.org")
 
@@ -224,6 +240,19 @@ describe "UserInvites management", type: :request do
       expect(ids).to contain_exactly(live.id.to_s, stale.id.to_s, used.id.to_s)
     end
 
+    it "hides the email and name on accepted invites only" do
+      get "/users/invites?filter[status]=all", headers: headers_for(admin)
+
+      rows = JSON.parse(response.body)["data"].to_h { |row| [row["id"], row["attributes"]] }
+      expect(rows[used.id.to_s]).to include(
+        "email" => nil, "given-name" => nil, "family-name" => nil, "accepted-by-id" => used.accepted_by_id.to_s
+      )
+      expect(response.body).not_to include(used.email)
+      [live, stale].each do |invite|
+        expect(rows[invite.id.to_s]).to include("email" => invite.email, "given-name" => "Jane", "family-name" => "Smith")
+      end
+    end
+
     it "treats a malformed filter as the default" do
       get "/users/invites?filter=expired", headers: headers_for(admin)
 
@@ -246,6 +275,15 @@ describe "UserInvites management", type: :request do
 
       expect(response).to have_http_status(:ok)
       expect(JSON.parse(response.body)["data"]["id"]).to eq(invite.id.to_s)
+    end
+
+    it "hides the email and name once accepted, but keeps them on record" do
+      used = FactoryBot.create(:user_invite, :accepted, email: "jane@partner.org")
+
+      get "/users/invites/#{used.id}", headers: headers_for(admin)
+
+      expect(JSON.parse(response.body)["data"]["attributes"]).to include("email" => nil, "given-name" => nil, "family-name" => nil)
+      expect(used.reload).to have_attributes(email: "jane@partner.org", first_name: "Jane", last_name: "Smith")
     end
 
     it "404s an unknown id" do
