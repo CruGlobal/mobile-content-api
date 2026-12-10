@@ -38,9 +38,10 @@ describe "UserInvite acceptance", type: :request do
   end
 
   it "answers 422 and leaves the invite pending when the user cannot be saved" do
-    invite = FactoryBot.create(:user_invite, :superadmin)
-    # A user that fails validation, so promoting them to admin raises RecordInvalid.
-    user.update_column(:email, "")
+    invite = FactoryBot.create(:user_invite, :superadmin, email: user.email)
+    # Stubbed: a real user who passes the recipient check has no invalid field left.
+    user.errors.add(:email, :blank)
+    allow_any_instance_of(User).to receive(:update!).and_raise(ActiveRecord::RecordInvalid.new(user))
 
     accept(invite.token)
 
@@ -51,7 +52,7 @@ describe "UserInvite acceptance", type: :request do
 
   it "applies the grants and answers with the refreshed user" do
     spanish
-    invite = FactoryBot.create(:user_invite, grants: {"mx" => ["es"]})
+    invite = FactoryBot.create(:user_invite, email: user.email, grants: {"mx" => ["es"]})
 
     accept(invite.token)
 
@@ -69,7 +70,7 @@ describe "UserInvite acceptance", type: :request do
 
   it "is additive: a pre-existing grant survives" do
     FactoryBot.create(:resource_score_permission, user: user, country: "us", language: english)
-    invite = FactoryBot.create(:user_invite, grants: {"mx" => ["*"]})
+    invite = FactoryBot.create(:user_invite, email: user.email, grants: {"mx" => ["*"]})
 
     accept(invite.token)
 
@@ -79,23 +80,37 @@ describe "UserInvite acceptance", type: :request do
 
   it "is idempotent for a grant the user already holds" do
     FactoryBot.create(:resource_score_permission, :all_languages, user: user, country: "us")
-    invite = FactoryBot.create(:user_invite, grants: {"us" => ["*"]})
+    invite = FactoryBot.create(:user_invite, email: user.email, grants: {"us" => ["*"]})
 
     expect { accept(invite.token) }.not_to change { user.resource_score_permissions.count }
     expect(response).to have_http_status(:ok)
   end
 
-  it "does not require the invite email to match the login email" do
-    invite = FactoryBot.create(:user_invite, email: "alias@partner.org")
+  it "refuses a caller the invite is not addressed to, without naming the invited email" do
+    invite = FactoryBot.create(:user_invite, email: "invited@partner.org")
 
     accept(invite.token)
 
+    expect(response).to have_http_status(:forbidden)
+    expect(JSON.parse(response.body)["errors"].first["detail"]).to start_with("That invitation is for a different account.")
+    expect(response.body).not_to include("invited@partner.org")
+    expect(user.resource_score_permissions).to be_empty
+    expect(invite.reload).to be_pending
+  end
+
+  it "lets the same link work once an admin corrects the invited email" do
+    invite = FactoryBot.create(:user_invite, email: "typo@partner.org")
+    accept(invite.token)
+    expect(response).to have_http_status(:forbidden)
+
+    invite.update!(email: user.email)
+    accept(invite.token)
+
     expect(response).to have_http_status(:ok)
-    expect(user.resource_score_grants).to eq({"us" => ["*"]})
   end
 
   it "promotes to admin when the invite says so" do
-    invite = FactoryBot.create(:user_invite, :superadmin)
+    invite = FactoryBot.create(:user_invite, :superadmin, email: user.email)
 
     accept(invite.token)
 
@@ -106,7 +121,7 @@ describe "UserInvite acceptance", type: :request do
 
   it "never demotes an existing admin" do
     admin = FactoryBot.create(:user, admin: true)
-    invite = FactoryBot.create(:user_invite, admin: false)
+    invite = FactoryBot.create(:user_invite, email: admin.email, admin: false)
 
     accept(invite.token, as: admin)
 
@@ -115,7 +130,7 @@ describe "UserInvite acceptance", type: :request do
   end
 
   it "refuses a second use of the same token" do
-    invite = FactoryBot.create(:user_invite)
+    invite = FactoryBot.create(:user_invite, email: user.email)
     accept(invite.token)
     other = FactoryBot.create(:user)
 
@@ -127,7 +142,7 @@ describe "UserInvite acceptance", type: :request do
   end
 
   it "refuses an expired invite" do
-    invite = FactoryBot.create(:user_invite, :expired)
+    invite = FactoryBot.create(:user_invite, :expired, email: user.email)
 
     accept(invite.token)
 
@@ -146,7 +161,7 @@ describe "UserInvite acceptance", type: :request do
   # The controller pre-checks state, but accept! re-checks under a row lock. These
   # are the answers when a concurrent redemption changes the invite in between.
   it "answers 409 when the invite is used between the pre-check and the lock" do
-    invite = FactoryBot.create(:user_invite)
+    invite = FactoryBot.create(:user_invite, email: user.email)
     allow_any_instance_of(UserInvite).to receive(:accept!).and_raise(UserInvite::AlreadyAccepted)
 
     accept(invite.token)
@@ -156,7 +171,7 @@ describe "UserInvite acceptance", type: :request do
   end
 
   it "answers 410 when the invite expires between the pre-check and the lock" do
-    invite = FactoryBot.create(:user_invite)
+    invite = FactoryBot.create(:user_invite, email: user.email)
     allow_any_instance_of(UserInvite).to receive(:accept!).and_raise(UserInvite::Expired)
 
     accept(invite.token)
@@ -166,7 +181,7 @@ describe "UserInvite acceptance", type: :request do
   end
 
   it "reports a language that disappeared after the invite was created" do
-    invite = FactoryBot.create(:user_invite, grants: {"mx" => ["*"]})
+    invite = FactoryBot.create(:user_invite, email: user.email, grants: {"mx" => ["*"]})
     invite.update_column(:grants, {"us" => ["zz"], "mx" => ["*"]})
 
     accept(invite.token)
@@ -177,7 +192,7 @@ describe "UserInvite acceptance", type: :request do
   end
 
   it "does not let an old token work after a resend" do
-    invite = FactoryBot.create(:user_invite)
+    invite = FactoryBot.create(:user_invite, email: user.email)
     old_token = invite.token
     invite.resend!
 

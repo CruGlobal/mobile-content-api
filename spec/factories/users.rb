@@ -6,5 +6,11 @@ FactoryBot.define do
       "diana#{n}@themyscira.pi"
     end
     sso_guid { SecureRandom.uuid }
+
+    trait :alias do
+      uses_alias { true }
+      alias_first_name { "Alex" }
+      alias_last_name { "Rivers" }
+    end
   end
 end

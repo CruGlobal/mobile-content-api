@@ -45,6 +45,16 @@ RSpec.describe OktaAuthService do
         }.to change(User, :count).by(0)
       end
 
+      it "overwrites the real name but not the alias" do
+        user.update!(uses_alias: true, alias_first_name: "Alex", alias_last_name: "Rivers")
+
+        described_class.find_user_by_token(access_token, nil)
+
+        expect(user.reload).to have_attributes(
+          name: "Okta Test", uses_alias: true, alias_first_name: "Alex", alias_last_name: "Rivers"
+        )
+      end
+
       context "creates an okta user when it already exists" do
         it "should return error code and detail error message about user already exists" do
           expect { described_class.find_user_by_token(access_token, true) }.to raise_error UserAlreadyExist::Error

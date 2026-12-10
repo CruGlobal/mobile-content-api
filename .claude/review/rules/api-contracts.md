@@ -10,7 +10,7 @@ code, param name and response header as a contract.
 - Bodies are JSON:API (`application/vnd.api+json`), merged into params by
   `ApplicationController#decode_json_api`, and read with `data_attrs` / `permit_params`
   (`params.require(:data).require(:attributes)`)
-- Attribute and param names are dasherized on the wire (`given-name`, `email-is-alias`,
+- Attribute and param names are dasherized on the wire (`given-name`, `uses-alias`,
   `filter[resource-type]`) and mapped to columns in the controller (see
   `UserInvitesController#invite_params`)
 - Filters are read with `filter_param(key)`, which honors only a scalar String and raises
