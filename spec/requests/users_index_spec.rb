@@ -411,7 +411,16 @@ describe "Users index", type: :request do
     end
 
     it "sorts by several fields in order, ignoring spaces around them" do
-      expect(sorted_by("-admin, family-name")).to eq([admin.id, aliased.id, bob.id, amy.id, nameless.id])
+      # Last by name alone, so only the admin clause can bring this user up.
+      zoe = FactoryBot.create(:user, admin: true, first_name: "Zoe", last_name: "Zzyzx")
+
+      expect(sorted_by("-admin, family-name")).to eq([admin.id, zoe.id, aliased.id, bob.id, amy.id, nameless.id])
+    end
+
+    it "explains that a sort sent as a list or object must be a string" do
+      get "/users", params: {sort: ["given-name"]}, headers: headers_for(admin)
+
+      expect(response.body).to include("comma-separated string")
     end
 
     it "refuses an unknown field or a sort that is not a string" do

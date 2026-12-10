@@ -13,6 +13,7 @@ class UsersController < WithUserController
     "uses-alias" => "users.uses_alias",
     "admin" => "users.admin"
   }.freeze
+  UNKNOWN_SORT_ERROR = "sort must be one of: #{SORTABLE_COLUMNS.keys.join(", ")}"
 
   # The inherited subject authorization is per-user and meaningless for a
   # collection, so index swaps it for an admin gate. The enumeration guard is
@@ -147,13 +148,12 @@ class UsersController < WithUserController
     raw = params[:sort]
     return [:id] if raw.blank?
 
-    sort_error = "sort must be one of: #{SORTABLE_COLUMNS.keys.join(", ")}"
-    raise InvalidRequestError, sort_error unless raw.is_a?(String)
+    raise InvalidRequestError, "sort must be a comma-separated string" unless raw.is_a?(String)
 
     clauses = raw.split(",").map do |field|
       field = field.strip
       column = SORTABLE_COLUMNS[field.delete_prefix("-")]
-      raise InvalidRequestError, sort_error unless column
+      raise InvalidRequestError, UNKNOWN_SORT_ERROR unless column
 
       Arel.sql("#{column} #{field.start_with?("-") ? "DESC" : "ASC"} NULLS LAST")
     end
