@@ -2,50 +2,53 @@ name: XML Schema Validation
 
 on:
   push:
-    branches: [ master ]
+    branches: [main, master]
   pull_request:
-    branches: [ master ]
+    branches: [main, master]
   workflow_dispatch:
 
+# Each "<job name> / Validate XML Schema" check is required by the branch ruleset, so
+# renaming a job here or in validate-schema.yml blocks every PR. Call validate-schema.yml
+# by local path: a branch ref stops resolving when that branch is renamed or deleted.
 jobs:
   manifest:
     name: Manifest
-    uses: CruGlobal/mobile-content-api/.github/workflows/validate-schema.yml@master
+    uses: ./.github/workflows/validate-schema.yml
     with:
       schema: public/xmlns/manifest.xsd
       test_dir: schema_tests/manifest
 
   content:
     name: Content
-    uses: CruGlobal/mobile-content-api/.github/workflows/validate-schema.yml@master
+    uses: ./.github/workflows/validate-schema.yml
     with:
       schema: public/xmlns/content.xsd
       test_dir: schema_tests/content
 
   cyoa:
     name: Choose Your Own Adventure
-    uses: CruGlobal/mobile-content-api/.github/workflows/validate-schema.yml@master
+    uses: ./.github/workflows/validate-schema.yml
     with:
       schema: public/xmlns/cyoa.xsd
       test_dir: schema_tests/cyoa
 
   lesson:
     name: Lesson
-    uses: CruGlobal/mobile-content-api/.github/workflows/validate-schema.yml@master
+    uses: ./.github/workflows/validate-schema.yml
     with:
       schema: public/xmlns/lesson.xsd
       test_dir: schema_tests/lesson
 
   tract:
     name: Tract
-    uses: CruGlobal/mobile-content-api/.github/workflows/validate-schema.yml@master
+    uses: ./.github/workflows/validate-schema.yml
     with:
       schema: public/xmlns/tract.xsd
       test_dir: schema_tests/tract
 
   training:
     name: Training
-    uses: CruGlobal/mobile-content-api/.github/workflows/validate-schema.yml@master
+    uses: ./.github/workflows/validate-schema.yml
     with:
       schema: public/xmlns/training.xsd
       test_dir: schema_tests/training

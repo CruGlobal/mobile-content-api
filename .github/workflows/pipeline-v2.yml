@@ -1,0 +1,75 @@
+# The v2 build-once / promote pipeline (ECS).
+#
+# Cadence: nightly-if-changed, the default cadence for v2 apps (D11). The
+# scheduled run builds the tip of main once a day; the build's no-change guard
+# reuses the existing candidate when main hasn't moved, and deploy-candidate
+# no-ops when release-candidate already runs that digest — so a quiet night is a
+# true end-to-end no-op. workflow_dispatch builds on demand with the same guard
+# semantics: an already-built sha is reused rather than rebuilt, and a force
+# redeploy is available on cru-deploy's Deploy Candidate (v2) dispatch.
+#
+# The whole v2 fleet builds nightly at 05:00 UTC — midnight EST, 1am EDT. The
+# clock time drifts an hour across DST, which is the deliberate wobble of a
+# fixed-UTC cron and perfectly tolerable for a nightly. It is still one shared
+# slot for the whole fleet, with no staggering. 05:00 UTC is off-peak on
+# GitHub's scheduler, so dispatch lag is minimal — unlike 00:00 UTC, the
+# busiest cron minute on GitHub, where runs routinely started many minutes
+# late. Scheduled dispatch is still best-effort, so a few minutes of lateness
+# is expected, not a failure.
+#
+# Pinned to the released `v2` tag of CruGlobal/.github (both the reusable
+# workflow and the actions) and passes workflow-ref: v2 so the actions the
+# reusable workflow checks out match. `v2` tracks the latest v2.x release.
+name: Pipeline v2
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 5 * * *'
+
+# No job gets the repo's default GITHUB_TOKEN. Each job grants itself what it
+# needs below: a GitHub OIDC token, for the cloud and for the deploy gate.
+permissions: {}
+
+jobs:
+  build:
+    name: Build candidate
+    uses: CruGlobal/.github/.github/workflows/build-candidate.yml@v2
+    # build-candidate's provider job authenticates to the cloud via OIDC (AWS
+    # for ecs/lambda, GCP Workload Identity Federation plus AWS for cloudrun),
+    # so the caller must grant id-token: write — a reusable workflow can only
+    # downgrade, never elevate, the permissions passed through by its caller.
+    permissions:
+      id-token: write
+      contents: read
+    with:
+      workflow-ref: v2
+      # Which build recipe to use: ecs | lambda | cloudrun. Written by
+      # bin/use-stack. This is the ONLY place the runtime type appears in this
+      # repo — deploy, promote and rollback all resolve it server-side from the
+      # app's CruApplicationInfo record, so those workflows are type-agnostic.
+      type: ecs
+      # A failed build is announced through the deploy gate with this run's
+      # GitHub OIDC token. CRU_DEPLOY_GITHUB_TOKEN is only the fallback.
+      deploy-gate-url: https://deploys.cru.org/gate
+    # BUILD-time secrets are repo secrets named BUILD_<NAME> (D2): inherit hands
+    # them to the reusable workflow, which exports ONLY the BUILD_* keys into
+    # the build environment (prefix stripped).
+    secrets: inherit
+
+  deploy-release-candidate:
+    name: Deploy to release-candidate
+    runs-on: ubuntu-latest
+    needs: build
+    # The deploy gate starts the release-candidate deploy for this job only
+    # with a GitHub OIDC token, so the job must be allowed to ask for one.
+    permissions:
+      id-token: write
+    steps:
+      - uses: CruGlobal/.github/actions/dispatch@v2
+        with:
+          gate-url: https://deploys.cru.org/gate
+          workflow: deploy-candidate.yml
+          inputs-json: >-
+            {"project-name": "${{ needs.build.outputs.project-name }}",
+             "tag": "${{ needs.build.outputs.candidate }}"}

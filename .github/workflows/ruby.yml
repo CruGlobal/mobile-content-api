@@ -2,9 +2,9 @@ name: Ruby
 
 on:
   pull_request:
-    branches: [master]
+    branches: [main, master]
   push:
-    branches: [master,staging]
+    branches: [main, master]
 
 # Cancel superseded runs on the same PR; each push run gets its own group.
 concurrency:

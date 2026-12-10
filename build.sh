@@ -1,6 +1,9 @@
 #!/bin/bash
 
-docker run --rm --network=$DOCKER_NETWORK --name=$PROJECT_NAME-postgres -e POSTGRES_PASSWORD=password -d postgres
+# The Dockerfile's docs:generate step needs this Postgres. Keep it on Docker's default
+# bridge network: the pipeline's buildx builder reaches it there by IP, and the pipeline
+# sets up no other network.
+docker run --rm --name=$PROJECT_NAME-postgres -e POSTGRES_PASSWORD=password -d postgres
 sleep 5
 
 PG_IP=$(docker inspect --format='{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' $PROJECT_NAME-postgres)
